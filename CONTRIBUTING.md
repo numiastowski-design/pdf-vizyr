@@ -1,4 +1,4 @@
-# Contributing to pdf-vision
+# Contributing to pdf-vizyr
 
 ## Report a defect
 

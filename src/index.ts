@@ -1,4 +1,4 @@
-/** The only entry of `pdf-vision`: a PDF read whole by `pdf-skryba`, its scanned pages transcribed by a page-text reader
+/** The only entry of `pdf-vizyr`: a PDF read whole by `pdf-skryba`, its scanned pages transcribed by a page-text reader
  *  of the caller's (an AI model), the document composed again. Nothing else of `src/` is public; `index.test.ts` pins
  *  the list. */
 

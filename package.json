@@ -1,5 +1,5 @@
 {
-  "name": "pdf-vision",
+  "name": "pdf-vizyr",
   "version": "0.1.0",
   "description": "Reads a PDF's scanned pages with an AI model of your own: batches of pages sliced by our own PDF writer, transcriptions checked, the document composed in page order on pdf-skryba.",
   "keywords": [
@@ -14,11 +14,11 @@
   "author": "Miksumia <contact@miksumia.com>",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/numiastowski-design/pdf-vision.git"
+    "url": "git+https://github.com/numiastowski-design/pdf-vizyr.git"
   },
-  "homepage": "https://github.com/numiastowski-design/pdf-vision#readme",
+  "homepage": "https://github.com/numiastowski-design/pdf-vizyr#readme",
   "bugs": {
-    "url": "https://github.com/numiastowski-design/pdf-vision/issues"
+    "url": "https://github.com/numiastowski-design/pdf-vizyr/issues"
   },
   "type": "module",
   "engines": {

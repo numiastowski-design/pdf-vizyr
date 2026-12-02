@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as entry from "./index";
 import type { PageText, PageTextReader, PdfReading, PdfVisionOptions } from "./index";
 
-describe("the entry of pdf-vision", () => {
+describe("the entry of pdf-vizyr", () => {
   it("exports exactly the reading, the pages reading, the paragraphs and the batch bound", () => {
     expect(Object.keys(entry).sort()).toEqual([
       "OCR_BATCH_MAX_BYTES",

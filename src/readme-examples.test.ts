@@ -1,5 +1,5 @@
 /** The README's code examples, held true. The npm page shows the README: every `ts`/`js` block of it is type-checked,
- *  strict, against the public entries as a caller imports them (`pdf-vision`, `pdf-vision/min`), resolved to their
+ *  strict, against the public entries as a caller imports them (`pdf-vizyr`, `pdf-vizyr/min`), resolved to their
  *  sources so no build is needed; the example is run on the JPEG of `fixtures/`; and the
  *  versioning sentence is held to the major version of `package.json`.
  *  The same file, its preamble and runs aside, lives in doc-ir, pdf-skryba and docs-scribe. */

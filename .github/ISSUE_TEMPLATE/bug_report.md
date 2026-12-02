@@ -10,7 +10,7 @@ assignees: ""
 
 ## Version
 
-<!-- The version of pdf-vision and of Node.js. -->
+<!-- The version of pdf-vizyr and of Node.js. -->
 
 ## The file
 

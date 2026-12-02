@@ -1,15 +1,15 @@
-# pdf-vision
+# pdf-vizyr
 
 Reads the scanned pages of a PDF with an AI model of your own, and gives the whole document back, page by page.
 
 It builds on [pdf-skryba](https://www.npmjs.com/package/pdf-skryba), which reads the digital text of a PDF and tells
-which pages have none. pdf-vision sends those pages to your model in small batches, checks what comes back, and composes
+which pages have none. pdf-vizyr sends those pages to your model in small batches, checks what comes back, and composes
 the document again in page order: one tab per page, read or transcribed alike.
 
 ## Install
 
 ```sh
-npm install pdf-vision
+npm install pdf-vizyr
 ```
 
 ES modules only, for Node.js 24 or later; the types ship with the package.
@@ -18,7 +18,7 @@ ES modules only, for Node.js 24 or later; the types ship with the package.
 
 ```ts
 import { readFileSync } from "node:fs";
-import { readPdfWithVision, type PageTextReader } from "pdf-vision";
+import { readPdfWithVision, type PageTextReader } from "pdf-vizyr";
 
 // Your model: it receives a small PDF holding the pages to read, and returns one { text, confidence } per page, in
 // order. This document has text on every page, so it is never called.
@@ -59,7 +59,7 @@ published surface, and a patch never does. Each release is described in `CHANGEL
 
 ## Contributing and security
 
-See `CONTRIBUTING.md` and `SECURITY.md` in the [repository](https://github.com/numiastowski-design/pdf-vision). A
+See `CONTRIBUTING.md` and `SECURITY.md` in the [repository](https://github.com/numiastowski-design/pdf-vizyr). A
 contribution is received under the MIT licence of the repository. Author: Miksumia.
 
 ## Licence
