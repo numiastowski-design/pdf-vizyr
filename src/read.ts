@@ -32,7 +32,7 @@ const BATCH_SIZE = 10;
 const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
 /** 🔴 SECURITY BOUND: the largest size of one batch PDF sent to the reader, kept below the usual model services'
- *  limits (base64 inflates the payload by a third). A single page above it still goes alone. Starting value to
+ *  limits (base64 inflates the payload by a third). A single page above it is refused before any call. Starting value to
  *  calibrate. */
 export const OCR_BATCH_MAX_BYTES = 12_000_000;
 
@@ -72,7 +72,7 @@ const boundedBatches = (sizer: Pick<PdfPageCopier, "sizeOf">, pages: number[], m
   // A single page above the bound cannot be sent at all: refused here, before any call is paid (counter-review of 03/12/2026).
   if (pages.length === 1)
     throw new VisionReadingError(
-      "OCR_LOW_CONFIDENCE",
+      "OCR_PAGE_TOO_LARGE",
       `page ${pages[0]} measures ${size} bytes, above the batch bound`,
     );
   const half = Math.ceil(pages.length / 2);

@@ -52,7 +52,7 @@ console.log(`pages: ${pageCount}, scanned: ${scannedPages ?? 0}`);
 - `readScannedPages(bytes, pageIndices, reader, options?)` — the transcribed blocks of some pages, by page index.
 - `textToParagraphs(text)` — a transcription as paragraphs.
 - `OCR_BATCH_MAX_BYTES` — the batch size bound.
-- `VisionReadingError` — the failure of a reading (`code`: `OCR_LOW_CONFIDENCE` or `UNKNOWN`).
+- `VisionReadingError` — the failure of a reading (`code`: `OCR_LOW_CONFIDENCE`, `OCR_PAGE_TOO_LARGE` or `UNKNOWN`).
 - Types: `PdfVisionOptions`, `PageTextReader`, `PageText`, `PdfToRead`, `VisionReadingErrorCode`, `PdfReading`.
 
 ## Versioning

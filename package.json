@@ -1,6 +1,6 @@
 {
   "name": "pdf-vizyr",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Reads a PDF's scanned pages with an AI model of your own: batches of pages sliced by our own PDF writer, transcriptions checked, the document composed in page order on pdf-skryba.",
   "keywords": [
     "pdf",
@@ -73,6 +73,6 @@
   },
   "dependencies": {
     "doc-ir": "0.5.0",
-    "pdf-skryba": "^4.0.1"
+    "pdf-skryba": "^4.0.2"
   }
 }

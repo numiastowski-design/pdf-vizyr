@@ -5,6 +5,20 @@ All notable changes to `pdf-vizyr` are written here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): before 1.0, a minor version may break the published
 surface, a patch never does. Dates are the publication dates on the npm registry (UTC).
 
+## [0.3.0] - 2026-12-03
+
+### Changed
+
+- A single page above `OCR_BATCH_MAX_BYTES` is refused with a code of its own, `OCR_PAGE_TOO_LARGE` (was
+  `OCR_LOW_CONFIDENCE` in 0.2.1): a fact of the file, which a caller need not retry until the file changes.
+- 0.2.1 changed two published behaviours in a patch release, which should have been a minor one: a page index that does
+  not exist no longer passes through as a `RangeError` from `readPdfWithVision` (it becomes `VisionReadingError`
+  `UNKNOWN`), and a single oversized page is refused instead of sent. Said here.
+
+### Fixed
+
+- Requires `pdf-skryba` 4.0.2 (measuring a batch keeps no stream's bytes).
+
 ## [0.2.1] - 2026-12-03
 
 ### Fixed

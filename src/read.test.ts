@@ -135,8 +135,8 @@ describe("readPdfWithVision: which pages go, in which batches", () => {
   });
 
   // Counter-review of 03/12/2026: a single page above the bound was still sent alone, after the earlier batches were paid,
-  // and refused by the model service. It is now refused while planning, before any call (`OCR_LOW_CONFIDENCE`: a reading
-  // that cannot be done, as the caller already classifies it).
+  // and refused by the model service. It is now refused while planning, before any call, under a code of its own
+  // (`OCR_PAGE_TOO_LARGE`: a fact of the file, which the caller does not retry until the file changes).
   it("a single page above the bound is refused while planning, before any call", () => {
     const sizes = [5, 5, 30, 5];
     const sizer = { sizeOf: (batch: readonly number[]) => batch.reduce((total, page) => total + sizes[page]!, 0) };
@@ -147,7 +147,7 @@ describe("readPdfWithVision: which pages go, in which batches", () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(VisionReadingError);
-    expect((caught as VisionReadingError).code).toBe("OCR_LOW_CONFIDENCE");
+    expect((caught as VisionReadingError).code).toBe("OCR_PAGE_TOO_LARGE");
   });
 });
 
