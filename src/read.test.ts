@@ -128,10 +128,26 @@ describe("readPdfWithVision: which pages go, in which batches", () => {
   }, 120_000);
 
   it("the batches are planned by size alone: groups of ten, each halved while above the bound, in page order", () => {
-    const sizes = [5, 5, 5, 5, 30, 5, 5, 5, 5, 5, 1, 1];
+    const sizes = [5, 5, 5, 5, 18, 5, 5, 5, 5, 5, 1, 1];
     const sizer = { sizeOf: (batch: readonly number[]) => batch.reduce((total, page) => total + sizes[page]!, 0) };
     const pages = sizes.map((_, index) => index);
     expect(planBatches(sizer, pages, 20)).toEqual([[0, 1, 2], [3], [4], [5, 6, 7], [8, 9], [10, 11]]);
+  });
+
+  // Counter-review of 03/12/2026: a single page above the bound was still sent alone, after the earlier batches were paid,
+  // and refused by the model service. It is now refused while planning, before any call (`OCR_LOW_CONFIDENCE`: a reading
+  // that cannot be done, as the caller already classifies it).
+  it("a single page above the bound is refused while planning, before any call", () => {
+    const sizes = [5, 5, 30, 5];
+    const sizer = { sizeOf: (batch: readonly number[]) => batch.reduce((total, page) => total + sizes[page]!, 0) };
+    let caught: unknown;
+    try {
+      planBatches(sizer, [0, 1, 2, 3], 20);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(VisionReadingError);
+    expect((caught as VisionReadingError).code).toBe("OCR_LOW_CONFIDENCE");
   });
 });
 
@@ -165,6 +181,18 @@ describe("readPdfWithVision: a reading that cannot be trusted fails as a whole",
     expect(error.code).toBe("UNKNOWN");
     expect(error.message).not.toContain("service text");
     expect(error.cause).toBe(broken);
+  }, 120_000);
+
+  // Counter-review of 03/12/2026: every RangeError went through raw, a reader's or a hostile file's included (a stack
+  // overflow, a string too long), without the file's counts.
+  it("a RangeError the reader throws is no exception: UNKNOWN, the counts carried, the error as `cause`", async () => {
+    const overflow = new RangeError("Maximum call stack size exceeded");
+    const throwing: PageTextReader = { readPages: async () => Promise.reject(overflow) };
+    const error = await refusal(readPdfWithVision(scan(), throwing));
+    expect(error).toBeInstanceOf(VisionReadingError);
+    expect(error.code).toBe("UNKNOWN");
+    expect(error.pageCount).toBe(11);
+    expect(error.cause).toBe(overflow);
   }, 120_000);
 
   it("bytes that are not a PDF: refused before any call to the reader", async () => {

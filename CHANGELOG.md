@@ -5,6 +5,17 @@ All notable changes to `pdf-vizyr` are written here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): before 1.0, a minor version may break the published
 surface, a patch never does. Dates are the publication dates on the npm registry (UTC).
 
+## [0.2.1] - 2026-12-03
+
+### Fixed
+
+- A RangeError the reader throws (or a hostile file raises while being sliced) is no longer passed through raw:
+  it rides as the `cause` of a `VisionReadingError` `UNKNOWN`, with the file's counts.
+- A single page above `OCR_BATCH_MAX_BYTES` is refused while planning, before any call (`OCR_LOW_CONFIDENCE`), instead of
+  being sent alone after the earlier batches were read.
+- Requires `pdf-skryba` 4.0.1: a batch that measures is one that copies, one object is copied once whatever generation
+  numbers name it, and no parsed document is kept while the reader works.
+
 ## [0.2.0] - 2026-12-03
 
 ### Changed

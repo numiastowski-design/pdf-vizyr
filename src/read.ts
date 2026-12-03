@@ -67,7 +67,14 @@ const groupsOf = (pages: readonly number[], size: number): number[][] => {
 /** `pages` as batches whose copy measures at most `maxBytes`, halved while above it with more than one page, in page
  *  order. Every batch is measured, a single page too: a page that cannot be copied fails here. */
 const boundedBatches = (sizer: Pick<PdfPageCopier, "sizeOf">, pages: number[], maxBytes: number): number[][] => {
-  if (sizer.sizeOf(pages) <= maxBytes || pages.length === 1) return [pages];
+  const size = sizer.sizeOf(pages);
+  if (size <= maxBytes) return [pages];
+  // A single page above the bound cannot be sent at all: refused here, before any call is paid (counter-review of 03/12/2026).
+  if (pages.length === 1)
+    throw new VisionReadingError(
+      "OCR_LOW_CONFIDENCE",
+      `page ${pages[0]} measures ${size} bytes, above the batch bound`,
+    );
   const half = Math.ceil(pages.length / 2);
   return [
     ...boundedBatches(sizer, pages.slice(0, half), maxBytes),
@@ -88,8 +95,7 @@ export const planBatches = (
  *  `VisionReadingError("OCR_LOW_CONFIDENCE")` — the whole call, not the page — when a batch's count is wrong or a page
  *  fails the gate: an unreadable scan fails loudly, never as a partial document. NO FALLBACK on an invisible OCR layer.
  *  Every batch is planned before the first call; each is copied just before its own call, so one batch PDF at a time is
- *  held. Limit, written: measuring reads no stream, so a stream that only its copy finds unreadable (an encrypted one
- *  whose holder is unknown) still fails after the earlier batches were read. */
+ *  held. Measuring does the copy's own work (pdf-skryba 4.0.1), so a batch that measures is one that copies. */
 export const readScannedPages = async (
   bytes: Uint8Array,
   pageIndices: readonly number[],
@@ -124,11 +130,10 @@ export const readScannedPages = async (
 
 /** The error a failed reading becomes, the file's counts carried: a refusal of the file stays `pdf-skryba`'s
  *  `ReaderError`, a failure of the reading a `VisionReadingError`; anything else rides as `cause` of an `UNKNOWN` one
- *  (what the model service threw is not ours to repeat). A page that does not exist stays the `RangeError` it is. */
+ *  (what the model service threw is not ours to repeat), a RangeError included (counter-review of 03/12/2026). */
 const readingFailure = (error: unknown, counts: { pageCount: number; scannedPageCount: number }): Error => {
   if (error instanceof ReaderError) return new ReaderError(error.code, error.message, counts);
   if (error instanceof VisionReadingError) return new VisionReadingError(error.code, error.message, counts);
-  if (error instanceof RangeError) return error;
   return new VisionReadingError("UNKNOWN", "the AI reading failed", counts, { cause: error });
 };
 

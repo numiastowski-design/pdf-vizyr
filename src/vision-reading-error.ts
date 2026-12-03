@@ -6,7 +6,8 @@
 
 /** The closed list, in one array so a test reads the same words the type is made of. */
 export const VISION_READING_ERROR_CODES = [
-  /** A transcription below the confidence floor, above 1, not a number, or empty, or a wrong count of pages. */
+  /** A transcription below the confidence floor, above 1, not a number, or empty, or a wrong count of pages; or a page too
+   *  heavy to be sent at all (above `OCR_BATCH_MAX_BYTES` alone): a reading that cannot be done. */
   "OCR_LOW_CONFIDENCE",
   /** The reader itself threw: its error rides as `cause`, never in the message. */
   "UNKNOWN",
