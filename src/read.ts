@@ -57,30 +57,37 @@ const groupsOf = (pages: readonly number[], size: number): number[][] => {
   return groups;
 };
 
-/** The batch PDF of `pages`, halved recursively while it passes `OCR_BATCH_MAX_BYTES` with more than one page; the
- *  batches come out in page order. */
-const boundedBatches = (
-  bytes: Uint8Array,
-  pages: number[],
-  maxBytes: number,
-): { pages: number[]; bytes: Uint8Array }[] => {
-  const batch = copyPdfPages(bytes, pages);
-  if (batch.length <= maxBytes || pages.length === 1) return [{ pages, bytes: batch }];
-  const half = Math.ceil(pages.length / 2);
-  return [
-    ...boundedBatches(bytes, pages.slice(0, half), maxBytes),
-    ...boundedBatches(bytes, pages.slice(half), maxBytes),
-  ];
-};
+interface Batch {
+  readonly pages: number[];
+  readonly bytes: Uint8Array;
+}
 
-/** Every batch of `pageIndices`, in page order: groups of `BATCH_SIZE`, each halved while above `maxBytes`. Exported
- *  for the tests, which pass a smaller bound than `OCR_BATCH_MAX_BYTES` on real documents. */
+/** The batch PDF of `pages`, halved recursively while it passes `OCR_BATCH_MAX_BYTES` with more than one page; the
+ *  batches come out in page order, each written only when asked for. */
+function* boundedBatches(bytes: Uint8Array, pages: number[], maxBytes: number): Generator<Batch> {
+  const batch = copyPdfPages(bytes, pages);
+  if (batch.length <= maxBytes || pages.length === 1) {
+    yield { pages, bytes: batch };
+    return;
+  }
+  const half = Math.ceil(pages.length / 2);
+  yield* boundedBatches(bytes, pages.slice(0, half), maxBytes);
+  yield* boundedBatches(bytes, pages.slice(half), maxBytes);
+}
+
+/** Every batch of `pageIndices`, in page order: groups of `BATCH_SIZE`, each halved while above `maxBytes`, written ONE
+ *  AT A TIME as the reading asks for it (03/12/2026: all were written before the first call and held together). */
+function* batchesOf(bytes: Uint8Array, pageIndices: readonly number[], maxBytes: number): Generator<Batch> {
+  for (const group of groupsOf(pageIndices, BATCH_SIZE)) yield* boundedBatches(bytes, group, maxBytes);
+}
+
+/** Every batch of `pageIndices`, written at once: for the tests, which pass a smaller bound than
+ *  `OCR_BATCH_MAX_BYTES` on real documents. The reading itself takes them one at a time (`batchesOf`). */
 export const planBatches = (
   bytes: Uint8Array,
   pageIndices: readonly number[],
   maxBytes = OCR_BATCH_MAX_BYTES,
-): { pages: number[]; bytes: Uint8Array }[] =>
-  groupsOf(pageIndices, BATCH_SIZE).flatMap((group) => boundedBatches(bytes, group, maxBytes));
+): Batch[] => [...batchesOf(bytes, pageIndices, maxBytes)];
 
 /** Every page of `pageIndices` (0-based) read by `reader`, as blocks keyed by that index. Throws
  *  `ReaderError("OCR_LOW_CONFIDENCE")` — the whole call, not the page — when a batch's count is wrong or a page fails
@@ -93,8 +100,8 @@ export const readScannedPages = async (
 ): Promise<Map<number, IRBlock[]>> => {
   const results = new Map<number, IRBlock[]>();
   const readerOpts = opts?.languages ? { languages: [...opts.languages] } : undefined;
-  // Every batch built before any call, so the source is not held while the reader works.
-  for (const { pages, bytes: batch } of planBatches(bytes, pageIndices)) {
+  // One batch written at a time, just before its call: a reading that fails early writes no other.
+  for (const { pages, bytes: batch } of batchesOf(bytes, pageIndices, OCR_BATCH_MAX_BYTES)) {
     const texts = await reader.readPages({ bytes: batch, mimeType: "application/pdf" }, readerOpts);
     if (texts.length !== pages.length)
       throw new ReaderError(

@@ -5,6 +5,14 @@ All notable changes to `pdf-vizyr` are written here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): before 1.0, a minor version may break the published
 surface, a patch never does. Dates are the publication dates on the npm registry (UTC).
 
+## [0.1.1] - 2026-12-03
+
+### Fixed
+
+- The batches sent to the reader are written one at a time, just before their call. All were written before the first
+  call and held in memory together (a 40-page scan: four batch PDFs at once); a reading that fails on its first batch
+  now writes no other.
+
 ## [0.1.0] - 2026-12-02
 
 First version: the AI reading of scanned PDF pages, out of `pdf-skryba` (which no longer reads with a model since its
@@ -18,4 +26,5 @@ First version: the AI reading of scanned PDF pages, out of `pdf-skryba` (which n
 - The batches are sliced by pdf-skryba's own PDF writer (`copyPdfPages`), no longer by `@cantoo/pdf-lib`, which opened
   the whole file with none of the reader's bounds.
 
+[0.1.1]: https://www.npmjs.com/package/pdf-vizyr/v/0.1.1
 [0.1.0]: https://www.npmjs.com/package/pdf-vizyr/v/0.1.0
