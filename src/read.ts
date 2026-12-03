@@ -2,20 +2,27 @@
  *  transcriptions checked, and the document composed again with them, in page order.
  *  Decides: which pages go (`pdf-skryba`'s plan: every page of a scan, or every page when asked, else the pages with no
  *  text); the batches (at most `BATCH_SIZE` pages, each batch PDF at most `OCR_BATCH_MAX_BYTES`, halved until it fits);
- *  the gate a transcription must pass (a confidence in [`LOW_CONFIDENCE_THRESHOLD`, 1] and some text, else the WHOLE
- *  reading fails, `OCR_LOW_CONFIDENCE`); how a transcription becomes paragraphs (a blank line is the only break).
- *  NOT here: reading the PDF and composing its document (`pdf-skryba`, its `pages` entry), slicing the pages
- *  (`pdf-skryba`'s `copyPdfPages`, our own writer, through its reader's bounds), the model (the caller's reader). */
+ *  that every batch is planned, by its size, BEFORE the first call (a file that cannot be sliced fails before anything is
+ *  read, so before anything is charged); the gate a transcription must pass (a confidence in
+ *  [`LOW_CONFIDENCE_THRESHOLD`, 1] and some text, else the WHOLE reading fails, `OCR_LOW_CONFIDENCE`); how a
+ *  transcription becomes paragraphs (a blank line is the only break).
+ *  NOT here: reading the PDF and composing its document (`pdf-skryba`, its `pages` entry), slicing and measuring the pages
+ *  (`pdf-skryba`'s `openPdfPageCopier`, through its reader's bounds), the model (the caller's reader, `page-text-reader.ts`),
+ *  the error's shape (`vision-reading-error.ts`). */
 
-import { ReaderError, type IRBlock, type PageTextReader } from "doc-ir";
+import { ReaderError, type IRBlock } from "doc-ir";
 import {
   composePdfReading,
-  copyPdfPages,
+  openPdfPageCopier,
   planPdfReading,
   readPdfPages,
   type ExtractOptions,
+  type PdfPageCopier,
   type PdfReading,
 } from "pdf-skryba/pages";
+
+import type { PageTextReader } from "./page-text-reader";
+import { VisionReadingError } from "./vision-reading-error";
 
 /** Pages per call to the reader, not one call per page: a document with a handful of scanned pages fits in one batch. */
 const BATCH_SIZE = 10;
@@ -57,41 +64,32 @@ const groupsOf = (pages: readonly number[], size: number): number[][] => {
   return groups;
 };
 
-interface Batch {
-  readonly pages: number[];
-  readonly bytes: Uint8Array;
-}
-
-/** The batch PDF of `pages`, halved recursively while it passes `OCR_BATCH_MAX_BYTES` with more than one page; the
- *  batches come out in page order, each written only when asked for. */
-function* boundedBatches(bytes: Uint8Array, pages: number[], maxBytes: number): Generator<Batch> {
-  const batch = copyPdfPages(bytes, pages);
-  if (batch.length <= maxBytes || pages.length === 1) {
-    yield { pages, bytes: batch };
-    return;
-  }
+/** `pages` as batches whose copy measures at most `maxBytes`, halved while above it with more than one page, in page
+ *  order. Every batch is measured, a single page too: a page that cannot be copied fails here. */
+const boundedBatches = (sizer: Pick<PdfPageCopier, "sizeOf">, pages: number[], maxBytes: number): number[][] => {
+  if (sizer.sizeOf(pages) <= maxBytes || pages.length === 1) return [pages];
   const half = Math.ceil(pages.length / 2);
-  yield* boundedBatches(bytes, pages.slice(0, half), maxBytes);
-  yield* boundedBatches(bytes, pages.slice(half), maxBytes);
-}
+  return [
+    ...boundedBatches(sizer, pages.slice(0, half), maxBytes),
+    ...boundedBatches(sizer, pages.slice(half), maxBytes),
+  ];
+};
 
-/** Every batch of `pageIndices`, in page order: groups of `BATCH_SIZE`, each halved while above `maxBytes`, written ONE
- *  AT A TIME as the reading asks for it (03/12/2026: all were written before the first call and held together). */
-function* batchesOf(bytes: Uint8Array, pageIndices: readonly number[], maxBytes: number): Generator<Batch> {
-  for (const group of groupsOf(pageIndices, BATCH_SIZE)) yield* boundedBatches(bytes, group, maxBytes);
-}
-
-/** Every batch of `pageIndices`, written at once: for the tests, which pass a smaller bound than
- *  `OCR_BATCH_MAX_BYTES` on real documents. The reading itself takes them one at a time (`batchesOf`). */
+/** Every batch of `pageIndices`, planned by size alone, in page order: groups of `BATCH_SIZE`, each halved while its copy
+ *  would pass `maxBytes`. Nothing is written: a batch above the bound is never copied (review of 03/12/2026: it was
+ *  written in full, then halved, then written again). The reading plans with it, and so do the tests. */
 export const planBatches = (
-  bytes: Uint8Array,
+  sizer: Pick<PdfPageCopier, "sizeOf">,
   pageIndices: readonly number[],
-  maxBytes = OCR_BATCH_MAX_BYTES,
-): Batch[] => [...batchesOf(bytes, pageIndices, maxBytes)];
+  maxBytes: number,
+): number[][] => groupsOf(pageIndices, BATCH_SIZE).flatMap((group) => boundedBatches(sizer, group, maxBytes));
 
 /** Every page of `pageIndices` (0-based) read by `reader`, as blocks keyed by that index. Throws
- *  `ReaderError("OCR_LOW_CONFIDENCE")` — the whole call, not the page — when a batch's count is wrong or a page fails
- *  the gate: an unreadable scan fails loudly, never as a partial document. NO FALLBACK on an invisible OCR layer. */
+ *  `VisionReadingError("OCR_LOW_CONFIDENCE")` — the whole call, not the page — when a batch's count is wrong or a page
+ *  fails the gate: an unreadable scan fails loudly, never as a partial document. NO FALLBACK on an invisible OCR layer.
+ *  Every batch is planned before the first call; each is copied just before its own call, so one batch PDF at a time is
+ *  held. Limit, written: measuring reads no stream, so a stream that only its copy finds unreadable (an encrypted one
+ *  whose holder is unknown) still fails after the earlier batches were read. */
 export const readScannedPages = async (
   bytes: Uint8Array,
   pageIndices: readonly number[],
@@ -100,11 +98,12 @@ export const readScannedPages = async (
 ): Promise<Map<number, IRBlock[]>> => {
   const results = new Map<number, IRBlock[]>();
   const readerOpts = opts?.languages ? { languages: [...opts.languages] } : undefined;
-  // One batch written at a time, just before its call: a reading that fails early writes no other.
-  for (const { pages, bytes: batch } of batchesOf(bytes, pageIndices, OCR_BATCH_MAX_BYTES)) {
-    const texts = await reader.readPages({ bytes: batch, mimeType: "application/pdf" }, readerOpts);
+  const copier = openPdfPageCopier(bytes);
+  const batches = planBatches(copier, pageIndices, OCR_BATCH_MAX_BYTES);
+  for (const pages of batches) {
+    const texts = await reader.readPages({ bytes: copier.copy(pages), mimeType: "application/pdf" }, readerOpts);
     if (texts.length !== pages.length)
-      throw new ReaderError(
+      throw new VisionReadingError(
         "OCR_LOW_CONFIDENCE",
         `vision returned ${texts.length} page results for a ${pages.length}-page batch`,
       );
@@ -113,7 +112,7 @@ export const readScannedPages = async (
       // IN RANGE, not merely « not below the floor »: NaN and any confidence above 1 are refused too.
       const trusted = text !== undefined && text.confidence >= LOW_CONFIDENCE_THRESHOLD && text.confidence <= 1;
       if (!trusted || text.text.trim().length === 0)
-        throw new ReaderError(
+        throw new VisionReadingError(
           "OCR_LOW_CONFIDENCE",
           `page ${pageIndex}: confidence=${text?.confidence ?? "n/a"}, textLength=${text?.text.length ?? 0}`,
         );
@@ -123,12 +122,15 @@ export const readScannedPages = async (
   return results;
 };
 
-/** The error a failed reading becomes: its own code kept, the file's counts carried; another error rides as `cause`
- *  (what the model service threw is not ours to repeat). */
-const readingFailure = (error: unknown, counts: { pageCount: number; scannedPageCount: number }): ReaderError =>
-  error instanceof ReaderError
-    ? new ReaderError(error.code, error.message, counts)
-    : new ReaderError("UNKNOWN", "the AI reading failed", counts, { cause: error });
+/** The error a failed reading becomes, the file's counts carried: a refusal of the file stays `pdf-skryba`'s
+ *  `ReaderError`, a failure of the reading a `VisionReadingError`; anything else rides as `cause` of an `UNKNOWN` one
+ *  (what the model service threw is not ours to repeat). A page that does not exist stays the `RangeError` it is. */
+const readingFailure = (error: unknown, counts: { pageCount: number; scannedPageCount: number }): Error => {
+  if (error instanceof ReaderError) return new ReaderError(error.code, error.message, counts);
+  if (error instanceof VisionReadingError) return new VisionReadingError(error.code, error.message, counts);
+  if (error instanceof RangeError) return error;
+  return new VisionReadingError("UNKNOWN", "the AI reading failed", counts, { cause: error });
+};
 
 /** A PDF read whole, its scanned pages (or every page, `shouldReadAllPages`) transcribed by `reader`, the document
  *  composed in page order: one tab per page, digital or transcribed alike. Same result shape as `pdf-skryba`'s

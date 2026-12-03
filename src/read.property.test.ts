@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ReaderError } from "doc-ir";
+import { VisionReadingError } from "./vision-reading-error";
 import fc from "fast-check";
 import { describe, it } from "vitest";
 
@@ -29,7 +29,7 @@ describe("the gate of a transcription, on any answer", () => {
               await readPdfWithVision(PAGE, reader, { shouldReadAllPages: true });
               return trusted;
             } catch (error) {
-              return !trusted && error instanceof ReaderError && error.code === "OCR_LOW_CONFIDENCE";
+              return !trusted && error instanceof VisionReadingError && error.code === "OCR_LOW_CONFIDENCE";
             }
           },
         ),

@@ -2,13 +2,14 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ReaderError, type IRBlock, type PageText, type PageTextReader } from "doc-ir";
-import type { BinaryRef } from "doc-ir/internal";
+import { ReaderError, type IRBlock } from "doc-ir";
 import { extractPdf } from "pdf-skryba";
-import { readPdfPages } from "pdf-skryba/pages";
+import { openPdfPageCopier, readPdfPages } from "pdf-skryba/pages";
 import { describe, expect, it } from "vitest";
 
+import type { PageText, PageTextReader, PdfToRead } from "./page-text-reader";
 import { OCR_BATCH_MAX_BYTES, planBatches, readPdfWithVision, readScannedPages, textToParagraphs } from "./read";
+import { VisionReadingError } from "./vision-reading-error";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "../fixtures");
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(FIXTURES, name)));
@@ -20,7 +21,7 @@ class RecordingReader implements PageTextReader {
   constructor(
     private readonly answer: (index: number) => PageText = (index) => ({ text: `page ${index}`, confidence: 0.95 }),
   ) {}
-  async readPages(pdf: BinaryRef, opts?: { languages?: string[] }): Promise<PageText[]> {
+  async readPages(pdf: PdfToRead, opts?: { languages?: string[] }): Promise<PageText[]> {
     const pages = await pageCountOf(pdf.bytes);
     const encrypted = Buffer.from(pdf.bytes).includes("/Encrypt");
     this.batches.push({ pages, languages: opts?.languages, encrypted });
@@ -35,11 +36,11 @@ const tabsOf = (blocks: IRBlock[]) => {
   return first?.kind === "tabs" ? first.tabs : [];
 };
 
-const refusal = async (promise: Promise<unknown>): Promise<ReaderError> => {
+const refusal = async (promise: Promise<unknown>): Promise<ReaderError | VisionReadingError> => {
   try {
     await promise;
   } catch (error) {
-    if (error instanceof ReaderError) return error;
+    if (error instanceof ReaderError || error instanceof VisionReadingError) return error;
     throw error;
   }
   throw new Error("expected a refusal");
@@ -116,16 +117,22 @@ describe("readPdfWithVision: which pages go, in which batches", () => {
 
   it("the batch byte bound: halved until each batch fits, page order kept, a page above the bound alone", async () => {
     expect(OCR_BATCH_MAX_BYTES).toBe(12_000_000);
-    const bytes = fixture("05b-Archive-Scannee-40p.pdf");
+    const copier = openPdfPageCopier(fixture("05b-Archive-Scannee-40p.pdf"));
     const pages = Array.from({ length: 10 }, (_, index) => index);
-    const whole = planBatches(bytes, pages);
-    expect(whole.map((batch) => batch.pages)).toEqual([pages]);
-    const bound = Math.floor(whole[0]!.bytes.length / 3);
-    const cut = planBatches(bytes, pages, bound);
+    expect(planBatches(copier, pages, OCR_BATCH_MAX_BYTES)).toEqual([pages]);
+    const bound = Math.floor(copier.sizeOf(pages) / 3);
+    const cut = planBatches(copier, pages, bound);
     expect(cut.length).toBeGreaterThan(2);
-    expect(cut.flatMap((batch) => batch.pages)).toEqual(pages);
-    for (const batch of cut) expect(batch.bytes.length <= bound || batch.pages.length === 1).toBe(true);
+    expect(cut.flat()).toEqual(pages);
+    for (const batch of cut) expect(copier.sizeOf(batch) <= bound || batch.length === 1).toBe(true);
   }, 120_000);
+
+  it("the batches are planned by size alone: groups of ten, each halved while above the bound, in page order", () => {
+    const sizes = [5, 5, 5, 5, 30, 5, 5, 5, 5, 5, 1, 1];
+    const sizer = { sizeOf: (batch: readonly number[]) => batch.reduce((total, page) => total + sizes[page]!, 0) };
+    const pages = sizes.map((_, index) => index);
+    expect(planBatches(sizer, pages, 20)).toEqual([[0, 1, 2], [3], [4], [5, 6, 7], [8, 9], [10, 11]]);
+  });
 });
 
 describe("readPdfWithVision: a reading that cannot be trusted fails as a whole", () => {
@@ -165,6 +172,26 @@ describe("readPdfWithVision: a reading that cannot be trusted fails as a whole",
     await expect(readPdfWithVision(new TextEncoder().encode("not a pdf"), reader)).rejects.toThrow();
     expect(reader.batches).toEqual([]);
   });
+
+  // Review of 03/12/2026: batches written one by one meant a later batch that could not be copied failed AFTER the
+  // first had gone to the reader (the pages it read are charged). Every batch is now planned, and measured, first.
+  it("a page that cannot be copied in a later batch fails the reading before any call to the reader", async () => {
+    const reader = new RecordingReader();
+    const pages = [...Array.from({ length: 10 }, (_, index) => index), 99];
+    await expect(readScannedPages(fixture("05b-Archive-Scannee-40p.pdf"), pages, reader)).rejects.toThrow(RangeError);
+    expect(reader.batches).toEqual([]);
+  }, 120_000);
+
+  it("a failure of the reading is a VisionReadingError; a refusal of the file stays pdf-skryba's ReaderError", async () => {
+    expect(
+      await refusal(readPdfWithVision(scan(), new RecordingReader(() => ({ text: "x", confidence: 0 })))),
+    ).toBeInstanceOf(VisionReadingError);
+    const pdf = await refusal(
+      readPdfWithVision(fixture("05b-Archive-Scannee-40p.pdf"), new RecordingReader(), { limits: { pageLimit: 15 } }),
+    );
+    expect(pdf).toBeInstanceOf(ReaderError);
+    expect(pdf.code).toBe("DOCUMENT_TOO_MANY_PAGES");
+  }, 120_000);
 
   it("readScannedPages alone: the pages asked, keyed by their index", async () => {
     const read = await readScannedPages(fixture("05d-Dossier-Mixte.pdf"), [2, 1], new RecordingReader());

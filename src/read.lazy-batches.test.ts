@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ReaderError, type PageTextReader } from "doc-ir";
+import type { PageTextReader } from "./page-text-reader";
 import { describe, expect, it, vi } from "vitest";
 
 import { readScannedPages } from "./read";
+import { VisionReadingError } from "./vision-reading-error";
 
 // Every batch PDF the reading writes, counted by wrapping pdf-skryba's own page copier.
 const copied: number[][] = [];
@@ -13,9 +14,15 @@ vi.mock("pdf-skryba/pages", async (importOriginal) => {
   const original = await importOriginal<typeof import("pdf-skryba/pages")>();
   return {
     ...original,
-    copyPdfPages: (bytes: Uint8Array, pages: readonly number[]) => {
-      copied.push([...pages]);
-      return original.copyPdfPages(bytes, pages);
+    openPdfPageCopier: (bytes: Uint8Array) => {
+      const copier = original.openPdfPageCopier(bytes);
+      return {
+        sizeOf: (pages: readonly number[]) => copier.sizeOf(pages),
+        copy: (pages: readonly number[]) => {
+          copied.push([...pages]);
+          return copier.copy(pages);
+        },
+      };
     },
   };
 });
@@ -29,7 +36,7 @@ describe("the batches are written one at a time, just before their call", () => 
   it("a reader refusing the first batch of a 40-page scan: one batch written, the three others never", async () => {
     const refusing: PageTextReader = {
       async readPages() {
-        throw new ReaderError("OCR_LOW_CONFIDENCE", "refused");
+        throw new VisionReadingError("OCR_LOW_CONFIDENCE", "refused");
       },
     };
     const pages = Array.from({ length: 40 }, (_, index) => index);

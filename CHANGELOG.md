@@ -5,6 +5,21 @@ All notable changes to `pdf-vizyr` are written here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): before 1.0, a minor version may break the published
 surface, a patch never does. Dates are the publication dates on the npm registry (UTC).
 
+## [Unreleased]
+
+### Changed
+
+- The page-text reader's contract (`PageTextReader`, `PageText`, and `PdfToRead` for what it receives) is declared
+  here: `doc-ir`, `pdf-skryba` and `docs-scribe` no longer know of an AI reading. A failed reading throws
+  `VisionReadingError` (`OCR_LOW_CONFIDENCE`, `UNKNOWN`) instead of `ReaderError`; a refusal of the file stays a
+  `ReaderError`. Needs `doc-ir` 0.5.0 and `pdf-skryba` 4.0.0.
+
+### Fixed
+
+- Every batch is planned, by its measured size, before the first call: a file that cannot be sliced fails before any
+  page is read (and charged). A batch above the size bound is never written, the source is opened once for measuring,
+  and only the batch being read is held.
+
 ## [0.1.1] - 2026-12-03
 
 ### Fixed

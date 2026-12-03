@@ -9,5 +9,6 @@ export {
   textToParagraphs,
   type PdfVisionOptions,
 } from "./read";
-export type { PageText, PageTextReader } from "doc-ir";
+export type { PageText, PageTextReader, PdfToRead } from "./page-text-reader";
+export { VisionReadingError, type VisionReadingErrorCode } from "./vision-reading-error";
 export type { PdfReading } from "pdf-skryba/pages";
