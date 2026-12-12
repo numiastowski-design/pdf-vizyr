@@ -5,6 +5,12 @@ All notable changes to `pdf-vizyr` are written here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): before 1.0, a minor version may break the published
 surface, a patch never does. Dates are the publication dates on the npm registry (UTC).
 
+## [0.3.1] - 2026-12-12
+
+### Changed
+
+- Needs `doc-ir` 0.6.0 and `pdf-skryba` 4.12.0, which reads a glyph written in Wingdings as what it draws.
+
 ## [0.3.0] - 2026-12-03
 
 ### Changed
