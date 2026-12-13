@@ -5,6 +5,12 @@ All notable changes to `pdf-vizyr` are written here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): before 1.0, a minor version may break the published
 surface, a patch never does. Dates are the publication dates on the npm registry (UTC).
 
+## [0.3.2] - 2026-12-13
+
+### Changed
+
+- Requires `doc-ir` 0.7.0 (a table may carry `keepsBlankColumns`) and `pdf-skryba` 4.14.0.
+
 ## [0.3.1] - 2026-12-12
 
 ### Changed
