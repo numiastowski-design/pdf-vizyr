@@ -5,6 +5,12 @@ All notable changes to `pdf-vizyr` are written here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): before 1.0, a minor version may break the published
 surface, a patch never does. Dates are the publication dates on the npm registry (UTC).
 
+## [0.3.3] - 2026-12-15
+
+### Changed
+
+- Requires `doc-ir` 0.7.1 (the text conservation check reads a list number glued to its item's first word).
+
 ## [0.3.2] - 2026-12-13
 
 ### Changed
